@@ -1,0 +1,35 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Activity, Bell, BookOpen, Droplets, Gauge, Radio, Settings2, ShieldCheck, Waves, Zap } from 'lucide-react'
+
+type Unit = { id: number; online: boolean; gate: number; mw: number; rpm: number }
+const baseUnits: Unit[] = [{id:1,online:true,gate:72,mw:279,rpm:248},{id:2,online:true,gate:68,mw:261,rpm:248}]
+const rank = (p:number) => p>=300000?'Manager':p>=150000?'CCRO':p>=75000?'Senior Supervisor':p>=25000?'Supervisor':p>=10000?'Senior Operator':p>=5000?'Operator':p>=2000?'Junior Operator':p>=500?'Trainee':'Visitor'
+
+function Switch({on,label,onClick}:{on:boolean,label:string,onClick:()=>void}){return <button className="switch-row" onClick={onClick} aria-pressed={on}><span>{label}</span><i className={on?'on':''}><b/></i></button>}
+
+export default function App(){
+  const [points,setPoints]=useState(()=>Number(localStorage.getItem('hes-points'))||6420)
+  const [units,setUnits]=useState(baseUnits)
+  const [demand,setDemand]=useState(520)
+  const [reservoir,setReservoir]=useState(78.4)
+  const [auto,setAuto]=useState({trash:true,gen:true,lube:true,hydraulic:true,excitation:true,tailwater:false})
+  const [clock,setClock]=useState(new Date())
+  const total=useMemo(()=>units.reduce((a,u)=>a+u.mw,0),[units])
+  const demandMet=Math.abs(total-demand)<25
+  const pps=.05*Object.values(auto).filter(Boolean).length+(auto.tailwater?.1:0)+(demandMet?.15:0)
+  useEffect(()=>{const id=setInterval(()=>{setClock(new Date());setDemand(v=>Math.max(350,Math.min(680,v+Math.round((Math.random()-.5)*8))));setReservoir(v=>Math.max(20,Math.min(98,v+(Math.random()-.48)*.018)));setPoints(v=>{const n=v+pps;localStorage.setItem('hes-points',String(n));return n})},1000);return()=>clearInterval(id)},[pps])
+  useEffect(()=>{setUnits(old=>old.map(u=>u.online?{...u,gate:Math.max(20,Math.min(98,u.gate+(demand-total)/120)),mw:Math.max(50,Math.min(340,u.mw+(demand-total)/6))}:u))},[demand])
+  const toggle=(id:number)=>setUnits(old=>old.map(u=>u.id===id?{...u,online:!u.online,gate:u.online?0:35,mw:u.online?0:110,rpm:u.online?0:248}:u))
+  const setMode=(key:keyof typeof auto)=>setAuto(v=>({...v,[key]:!v[key]}))
+  return <div className="shell">
+    <header><div className="brand"><span><Waves/></span><div><b>HES</b><small>HYDROELECTRIC SIMULATOR</small></div></div><div className="plant"><i/> CENTRAL CONTROL ROOM <em>UNIT 1 & 2</em></div><div className="profile"><Bell/><b>OP</b><span>{rank(points)}<small>SHIFT A</small></span></div></header>
+    <nav><button className="active"><Activity/>Overview</button><button><Gauge/>Turbine</button><button><Droplets/>Hydraulics</button><button><Zap/>Electrical</button><button><ShieldCheck/>Safety</button><button><Radio/>Dispatch</button><button><BookOpen/>Procedures</button><button><Settings2/>Settings</button></nav>
+    <main><section className="greeting"><div><p className="label">CONTROL ROOM // {clock.toLocaleTimeString([],{hour12:false})}</p><h1>Good {clock.getHours()<12?'morning':clock.getHours()<18?'afternoon':'evening'}, <span>Operator.</span></h1><p>Unit 1 and Unit 2 are synchronized. Maintain demand and keep the auxiliaries stable.</p></div><div className="score"><div><span>OPERATING POINTS</span><strong>{Math.floor(points).toLocaleString()}</strong></div><div><span>RANK</span><strong>{rank(points)}</strong><small>+{pps.toFixed(2)} PPS</small></div></div></section>
+      <section className="metrics"><article><span>STATION OUTPUT</span><strong>{Math.round(total)} <small>MW</small></strong><p className="ok">● {units.filter(u=>u.online).length} units synchronized</p></article><article><span>GRID DEMAND</span><strong>{demand} <small>MW</small></strong><p className={demandMet?'ok':'warn'}>● {total-demand>0?'+':''}{Math.round(total-demand)} MW difference</p></article><article><span>RESERVOIR</span><strong>{reservoir.toFixed(1)} <small>%</small></strong><p className="ok">● Head normal</p></article><article><span>HYDRAULIC PRESSURE</span><strong>181 <small>bar</small></strong><p className="ok">● Pump A running</p></article></section>
+      <section className="grid"><article className="panel process"><div className="panel-title"><div><p className="label">LIVE PROCESS</p><h2>Generation overview</h2></div><span className="ok">● SYSTEM HEALTHY</span></div><div className="flow"><div className="reservoir"><Droplets/><b>RESERVOIR</b><strong>{reservoir.toFixed(1)}%</strong><i style={{height:`${reservoir}%`}}/></div><div className="pipe"><b>› › ›</b><small>PENSTOCK</small></div><div className="runner"><Zap/><b>FRANCIS<br/>TURBINE</b><small>248 RPM</small></div><div className="pipe"><b>› › ›</b><small>BREAKER C3</small></div><div className="gridbox"><strong>GRID</strong><small>CONNECTED</small></div></div><div className="units">{units.map(u=><section className={!u.online?'offline':''} key={u.id}><div><span>UNIT {u.id}</span><b>{u.online?'● SYNCED':'○ STOPPED'}</b></div><strong>{Math.round(u.mw)} <small>MW</small></strong><div className="bar"><i style={{width:`${u.gate}%`}}/></div><p>Wicket gate {Math.round(u.gate)}% <span>{u.rpm} RPM</span></p><button onClick={()=>toggle(u.id)}>{u.online?'OPEN C3 / STOP':'START SEQUENCE'}</button></section>)}</div></article>
+        <aside><article className="panel modes"><div className="panel-title"><div><p className="label">POINT CONTROL</p><h2>Automatic systems</h2></div><b>+{pps.toFixed(2)}/s</b></div><Switch on={auto.trash} label="Trash rack automatic" onClick={()=>setMode('trash')}/><Switch on={auto.gen} label="Generator temp automatic" onClick={()=>setMode('gen')}/><Switch on={auto.lube} label="Lubrication temp automatic" onClick={()=>setMode('lube')}/><Switch on={auto.hydraulic} label="Hydraulic Pump automatic" onClick={()=>setMode('hydraulic')}/><Switch on={auto.excitation} label="Auto excitation control" onClick={()=>setMode('excitation')}/><Switch on={auto.tailwater} label="Tailwater on demand" onClick={()=>setMode('tailwater')}/><p>Automatic modes award +0.05 PPS each. Tailwater control awards +0.10 and meeting grid demand adds +0.15.</p></article></aside>
+      </section>
+      <section className="lower"><article className="panel annunciator"><div className="panel-title"><div><p className="label">PANEL STATUS</p><h2>Annunciator</h2></div><button>ACKNOWLEDGE</button></div><div><span className="green">PRESSURE<br/>NORMAL</span><span className="blue">AUTOMATIC<br/>CTRL</span><span className="green">AVR<br/>ENABLED</span><span className="green">GRID BREAKER<br/>CLOSED</span><span className="amber">UNDER<br/>DEMAND</span><span className="blue">UNIT 1<br/>ON DEMAND</span></div></article><article className="panel log"><div className="panel-title"><div><p className="label">OPERATIONS</p><h2>Shift log</h2></div></div><p><i className="ok"/> Breaker C3 closed <time>14:32</time></p><p><i className="warn"/> Grid demand changed <time>14:28</time></p><p><i className="ok"/> Hydraulic pressure normal <time>14:15</time></p></article></section>
+    </main><footer><span className="ok">● HES NETWORK ONLINE</span><span>SIMULATION 1×</span><span>ALPHA BUILD 0.1</span></footer>
+  </div>
+}
