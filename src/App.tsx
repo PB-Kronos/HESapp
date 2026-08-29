@@ -1,35 +1,391 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Activity, Bell, BookOpen, Droplets, Gauge, Radio, Settings2, ShieldCheck, Waves, Zap } from 'lucide-react'
-
-type Unit = { id: number; online: boolean; gate: number; mw: number; rpm: number }
-const baseUnits: Unit[] = [{id:1,online:true,gate:72,mw:279,rpm:248},{id:2,online:true,gate:68,mw:261,rpm:248}]
-const rank = (p:number) => p>=300000?'Manager':p>=150000?'CCRO':p>=75000?'Senior Supervisor':p>=25000?'Supervisor':p>=10000?'Senior Operator':p>=5000?'Operator':p>=2000?'Junior Operator':p>=500?'Trainee':'Visitor'
-
-function Switch({on,label,onClick}:{on:boolean,label:string,onClick:()=>void}){return <button className="switch-row" onClick={onClick} aria-pressed={on}><span>{label}</span><i className={on?'on':''}><b/></i></button>}
-
-export default function App(){
-  const [points,setPoints]=useState(()=>Number(localStorage.getItem('hes-points'))||6420)
-  const [units,setUnits]=useState(baseUnits)
-  const [demand,setDemand]=useState(520)
-  const [reservoir,setReservoir]=useState(78.4)
-  const [auto,setAuto]=useState({trash:true,gen:true,lube:true,hydraulic:true,excitation:true,tailwater:false})
-  const [clock,setClock]=useState(new Date())
-  const total=useMemo(()=>units.reduce((a,u)=>a+u.mw,0),[units])
-  const demandMet=Math.abs(total-demand)<25
-  const pps=.05*Object.values(auto).filter(Boolean).length+(auto.tailwater?.1:0)+(demandMet?.15:0)
-  useEffect(()=>{const id=setInterval(()=>{setClock(new Date());setDemand(v=>Math.max(350,Math.min(680,v+Math.round((Math.random()-.5)*8))));setReservoir(v=>Math.max(20,Math.min(98,v+(Math.random()-.48)*.018)));setPoints(v=>{const n=v+pps;localStorage.setItem('hes-points',String(n));return n})},1000);return()=>clearInterval(id)},[pps])
-  useEffect(()=>{setUnits(old=>old.map(u=>u.online?{...u,gate:Math.max(20,Math.min(98,u.gate+(demand-total)/120)),mw:Math.max(50,Math.min(340,u.mw+(demand-total)/6))}:u))},[demand])
-  const toggle=(id:number)=>setUnits(old=>old.map(u=>u.id===id?{...u,online:!u.online,gate:u.online?0:35,mw:u.online?0:110,rpm:u.online?0:248}:u))
-  const setMode=(key:keyof typeof auto)=>setAuto(v=>({...v,[key]:!v[key]}))
-  return <div className="shell">
-    <header><div className="brand"><span><Waves/></span><div><b>HES</b><small>HYDROELECTRIC SIMULATOR</small></div></div><div className="plant"><i/> CENTRAL CONTROL ROOM <em>UNIT 1 & 2</em></div><div className="profile"><Bell/><b>OP</b><span>{rank(points)}<small>SHIFT A</small></span></div></header>
-    <nav><button className="active"><Activity/>Overview</button><button><Gauge/>Turbine</button><button><Droplets/>Hydraulics</button><button><Zap/>Electrical</button><button><ShieldCheck/>Safety</button><button><Radio/>Dispatch</button><button><BookOpen/>Procedures</button><button><Settings2/>Settings</button></nav>
-    <main><section className="greeting"><div><p className="label">CONTROL ROOM // {clock.toLocaleTimeString([],{hour12:false})}</p><h1>Good {clock.getHours()<12?'morning':clock.getHours()<18?'afternoon':'evening'}, <span>Operator.</span></h1><p>Unit 1 and Unit 2 are synchronized. Maintain demand and keep the auxiliaries stable.</p></div><div className="score"><div><span>OPERATING POINTS</span><strong>{Math.floor(points).toLocaleString()}</strong></div><div><span>RANK</span><strong>{rank(points)}</strong><small>+{pps.toFixed(2)} PPS</small></div></div></section>
-      <section className="metrics"><article><span>STATION OUTPUT</span><strong>{Math.round(total)} <small>MW</small></strong><p className="ok">● {units.filter(u=>u.online).length} units synchronized</p></article><article><span>GRID DEMAND</span><strong>{demand} <small>MW</small></strong><p className={demandMet?'ok':'warn'}>● {total-demand>0?'+':''}{Math.round(total-demand)} MW difference</p></article><article><span>RESERVOIR</span><strong>{reservoir.toFixed(1)} <small>%</small></strong><p className="ok">● Head normal</p></article><article><span>HYDRAULIC PRESSURE</span><strong>181 <small>bar</small></strong><p className="ok">● Pump A running</p></article></section>
-      <section className="grid"><article className="panel process"><div className="panel-title"><div><p className="label">LIVE PROCESS</p><h2>Generation overview</h2></div><span className="ok">● SYSTEM HEALTHY</span></div><div className="flow"><div className="reservoir"><Droplets/><b>RESERVOIR</b><strong>{reservoir.toFixed(1)}%</strong><i style={{height:`${reservoir}%`}}/></div><div className="pipe"><b>› › ›</b><small>PENSTOCK</small></div><div className="runner"><Zap/><b>FRANCIS<br/>TURBINE</b><small>248 RPM</small></div><div className="pipe"><b>› › ›</b><small>BREAKER C3</small></div><div className="gridbox"><strong>GRID</strong><small>CONNECTED</small></div></div><div className="units">{units.map(u=><section className={!u.online?'offline':''} key={u.id}><div><span>UNIT {u.id}</span><b>{u.online?'● SYNCED':'○ STOPPED'}</b></div><strong>{Math.round(u.mw)} <small>MW</small></strong><div className="bar"><i style={{width:`${u.gate}%`}}/></div><p>Wicket gate {Math.round(u.gate)}% <span>{u.rpm} RPM</span></p><button onClick={()=>toggle(u.id)}>{u.online?'OPEN C3 / STOP':'START SEQUENCE'}</button></section>)}</div></article>
-        <aside><article className="panel modes"><div className="panel-title"><div><p className="label">POINT CONTROL</p><h2>Automatic systems</h2></div><b>+{pps.toFixed(2)}/s</b></div><Switch on={auto.trash} label="Trash rack automatic" onClick={()=>setMode('trash')}/><Switch on={auto.gen} label="Generator temp automatic" onClick={()=>setMode('gen')}/><Switch on={auto.lube} label="Lubrication temp automatic" onClick={()=>setMode('lube')}/><Switch on={auto.hydraulic} label="Hydraulic Pump automatic" onClick={()=>setMode('hydraulic')}/><Switch on={auto.excitation} label="Auto excitation control" onClick={()=>setMode('excitation')}/><Switch on={auto.tailwater} label="Tailwater on demand" onClick={()=>setMode('tailwater')}/><p>Automatic modes award +0.05 PPS each. Tailwater control awards +0.10 and meeting grid demand adds +0.15.</p></article></aside>
+import { useState } from "react";
+import {
+  Activity,
+  Bell,
+  BookOpen,
+  Droplets,
+  Gauge,
+  Radio,
+  RotateCcw,
+  ShieldCheck,
+  Waves,
+  Zap,
+} from "lucide-react";
+import {
+  Annunciator,
+  AuxiliariesPanel,
+  ElectricalPanel,
+  SpillwayPanel,
+  TurbinePanel,
+  UnitsPanel,
+} from "./Controls";
+import { type Page, rank, usePlantSimulator } from "./simulator";
+const pages: { id: Page; label: string; icon: typeof Activity }[] = [
+  { id: "overview", label: "Overview", icon: Activity },
+  { id: "turbine", label: "Turbine", icon: Gauge },
+  { id: "auxiliaries", label: "Auxiliaries", icon: Droplets },
+  { id: "electrical", label: "Electrical", icon: Zap },
+  { id: "units", label: "Unit monitor", icon: ShieldCheck },
+  { id: "spillway", label: "Spillways", icon: Radio },
+  { id: "procedures", label: "Procedures", icon: BookOpen },
+];
+function Overview({ sim }: { sim: ReturnType<typeof usePlantSimulator> }) {
+  const { state, totalMw, alarms, command } = sim;
+  const demandError = totalMw - state.gridDemand;
+  const autoSystems = [
+    state.hydraulicAuto,
+    state.oilAuto,
+    state.unit.autoExcitation,
+  ].filter(Boolean).length;
+  return (
+    <>
+      <section className="greeting">
+        <div>
+          <p className="label">CENTRAL CONTROL ROOM // UNIT 1</p>
+          <h1>
+            Single-unit plant <span>operations.</span>
+          </h1>
+          <p>
+            Build Unit 1 from cold, transfer hydraulic supply to Pump B after
+            synchronization, and follow grid demand manually.
+          </p>
+        </div>
+        <div className="score">
+          <div>
+            <span>OPERATING POINTS</span>
+            <strong>{Math.floor(state.points).toLocaleString()}</strong>
+          </div>
+          <div>
+            <span>RANK</span>
+            <strong>{rank(state.points)}</strong>
+            <small>
+              {autoSystems
+                ? `−${(autoSystems * 0.05).toFixed(2)} PPS auto cost`
+                : "NO AUTO DEDUCTION"}
+            </small>
+          </div>
+        </div>
       </section>
-      <section className="lower"><article className="panel annunciator"><div className="panel-title"><div><p className="label">PANEL STATUS</p><h2>Annunciator</h2></div><button>ACKNOWLEDGE</button></div><div><span className="green">PRESSURE<br/>NORMAL</span><span className="blue">AUTOMATIC<br/>CTRL</span><span className="green">AVR<br/>ENABLED</span><span className="green">GRID BREAKER<br/>CLOSED</span><span className="amber">UNDER<br/>DEMAND</span><span className="blue">UNIT 1<br/>ON DEMAND</span></div></article><article className="panel log"><div className="panel-title"><div><p className="label">OPERATIONS</p><h2>Shift log</h2></div></div><p><i className="ok"/> Breaker C3 closed <time>14:32</time></p><p><i className="warn"/> Grid demand changed <time>14:28</time></p><p><i className="ok"/> Hydraulic pressure normal <time>14:15</time></p></article></section>
-    </main><footer><span className="ok">● HES NETWORK ONLINE</span><span>SIMULATION 1×</span><span>ALPHA BUILD 0.1</span></footer>
-  </div>
+      <section className="metrics">
+        <article>
+          <span>UNIT 1 OUTPUT</span>
+          <strong>
+            {Math.round(totalMw)} <small>MW</small>
+          </strong>
+          <p className={state.unit.synced ? "ok" : "warn"}>
+            ● {state.unit.synced ? "synchronized" : "not synchronized"}
+          </p>
+        </article>
+        <article>
+          <span>GRID DEMAND</span>
+          <strong>
+            {Math.round(state.gridDemand)} <small>MW</small>
+          </strong>
+          <p className={Math.abs(demandError) <= 5 ? "ok" : "warn"}>
+            ● {demandError >= 0 ? "+" : ""}
+            {Math.round(demandError)} MW difference
+          </p>
+        </article>
+        <article>
+          <span>HYDRAULIC PUMP</span>
+          <strong>
+            {state.hydraulicPump}{" "}
+            <small>{Math.round(Math.max(...state.hydraulicRpm))}%</small>
+          </strong>
+          <p className={state.hydraulicPressure > 120 ? "ok" : "warn"}>
+            ● {state.hydraulicPressure.toFixed(0)} bar
+          </p>
+        </article>
+        <article>
+          <span>GENERATOR TEMP</span>
+          <strong>
+            {state.generatorTemp.toFixed(1)} <small>°C</small>
+          </strong>
+          <p
+            className={
+              state.generatorTemp >= 12 && state.generatorTemp <= 85
+                ? "ok"
+                : "warn"
+            }
+          >
+            ● thermal protection active
+          </p>
+        </article>
+      </section>
+      <section className="grid">
+        <article className="panel process">
+          <div className="panel-title">
+            <div>
+              <p className="label">LIVE PROCESS</p>
+              <h2>Unit 1 flow</h2>
+            </div>
+            <span
+              className={alarms.some((a) => a.color === "red") ? "warn" : "ok"}
+            >
+              ●{" "}
+              {alarms.some((a) => a.color === "red")
+                ? "ACTION REQUIRED"
+                : "SYSTEM HEALTHY"}
+            </span>
+          </div>
+          <div className="flow">
+            <div className="reservoir">
+              <Droplets />
+              <b>RESERVOIR</b>
+              <strong>{state.reservoir.toFixed(1)}%</strong>
+              <i style={{ height: `${state.reservoir}%` }} />
+            </div>
+            <div className="pipe">
+              <b>› › ›</b>
+              <small>PENSTOCK</small>
+            </div>
+            <div className="runner">
+              <Zap />
+              <b>
+                FRANCIS
+                <br />
+                TURBINE
+              </b>
+              <small>{Math.round(state.unit.rpm)} RPM</small>
+            </div>
+            <div className="pipe">
+              <b>› › ›</b>
+              <small>BREAKER C3</small>
+            </div>
+            <div className="gridbox">
+              <strong>GRID</strong>
+              <small>{state.unit.c3 ? "CONNECTED" : "OPEN"}</small>
+            </div>
+          </div>
+          <div className="units">
+            <section className={!state.unit.synced ? "offline" : ""}>
+              <div>
+                <span>UNIT 1</span>
+                <b>
+                  {state.unit.tripped
+                    ? "● TRIPPED"
+                    : state.unit.synced
+                      ? "● SYNCED"
+                      : "○ OFFLINE"}
+                </b>
+              </div>
+              <strong>
+                {Math.round(state.unit.mw)} <small>MW</small>
+              </strong>
+              <div className="bar">
+                <i style={{ width: `${state.unit.wicket}%` }} />
+              </div>
+              <p>
+                Wicket gate {Math.round(state.unit.wicket)}%{" "}
+                <span>{Math.round(state.unit.rpm)} RPM</span>
+              </p>
+            </section>
+          </div>
+        </article>
+        <aside>
+          <article className="panel">
+            <div className="panel-title">
+              <div>
+                <p className="label">ACTIVE STATUS</p>
+                <h2>Annunciator summary</h2>
+              </div>
+              <button onClick={command.acknowledge}>ACK</button>
+            </div>
+            <Annunciator
+              title="LIVE ALARMS & INDICATORS"
+              items={alarms.slice(0, 12)}
+            />
+          </article>
+          <article className="panel dispatch-card">
+            <div className="panel-title">
+              <div>
+                <p className="label">GRID DISPATCH</p>
+                <h2>Demand changes every 50–60 seconds</h2>
+              </div>
+            </div>
+            <strong>{Math.round(state.gridDemand)} MW</strong>
+            <small>
+              Use the Turbine page’s coarse ±5% and fine ±1% wicket-gate
+              controls to follow demand. MW is calculated from water flow;
+              tailwater on demand remains manual.
+            </small>
+          </article>
+        </aside>
+      </section>
+      <section className="lower">
+        <article className="panel log">
+          <div className="panel-title">
+            <div>
+              <p className="label">OPERATIONS</p>
+              <h2>Shift log</h2>
+            </div>
+          </div>
+          {state.logs.length ? (
+            state.logs.slice(0, 8).map((e) => (
+              <p key={e.id}>
+                <i
+                  className={
+                    e.level === "ok"
+                      ? "ok"
+                      : e.level === "warn"
+                        ? "warn"
+                        : "alarm-dot"
+                  }
+                />
+                {e.text}
+                <time>{e.time}</time>
+              </p>
+            ))
+          ) : (
+            <p>No operator actions logged.</p>
+          )}
+        </article>
+        <article className="panel quick-scenarios">
+          <div className="panel-title">
+            <div>
+              <p className="label">SCENARIOS</p>
+              <h2>Plant state</h2>
+            </div>
+          </div>
+          <button onClick={command.warmStart}>LOAD WARM UNIT 1</button>
+          <button onClick={command.reset}>RESET TO COLD & DARK</button>
+        </article>
+      </section>
+    </>
+  );
+}
+function Procedures({ sim }: { sim: ReturnType<typeof usePlantSimulator> }) {
+  const { state } = sim;
+  const u = state.unit;
+  const checks: [string, boolean][] = [
+    [
+      "Pump A is at 38–44°C and hydraulic pressure is available",
+      state.hydraulicTemps[0] >= 38 &&
+        state.hydraulicTemps[0] <= 44 &&
+        state.hydraulicPressure > 120,
+    ],
+    ["Electric lube pump is on before rotation", state.electricOilPump || u.rpm >= 150],
+    [
+      "Coolant valve, inlet and outlet pumps are running",
+      state.coolantValve && state.coolantPumps.every(Boolean),
+    ],
+    [
+      "MIV bypass is at 100%; nitrogen is armed",
+      u.mivBypass >= 99 && u.nitrogen,
+    ],
+    ["MIV open and brake released", u.miv >= 99 && !u.brake],
+    ["Auto Runup set to 248 RPM", u.autoRunup && u.speedTarget === 248],
+    [
+      "Electric lube pump turned off after 150 RPM; shaft pump active",
+      u.rpm >= 150 && !state.electricOilPump,
+    ],
+    ["Excitation set and C3 synchronized", u.excitationMaster && u.c3],
+    [
+      "Pump B temperature in band after grid synchronization",
+      u.synced &&
+        state.hydraulicTemps[1] >= 38 &&
+        state.hydraulicTemps[1] <= 44,
+    ],
+    [
+      "Transfer hydraulics to Pump B after synchronization",
+      u.synced && state.hydraulicPump === "B",
+    ],
+  ];
+  return (
+    <div className="procedure-page">
+      <div className="console-head">
+        <div>
+          <p className="label">OPERATING PROCEDURES</p>
+          <h2>Unit 1 startup checklist</h2>
+        </div>
+        <span>LIVE PERMISSIVE TRACKING</span>
+      </div>
+      <ol>
+        {checks.map(([text, ok], i) => (
+          <li className={ok ? "complete" : ""} key={text}>
+            <b>{i + 1}</b>
+            <span>{text}</span>
+            <em>{ok ? "COMPLETE" : "PENDING"}</em>
+          </li>
+        ))}
+      </ol>
+      <div className="procedure-note">
+        <h3>Operating limits represented</h3>
+        <p>
+          Both hydraulic pumps need 38–44°C. Outside that band their RPM and
+          pressure fall; loss of wicket-gate pressure closes the gates and trips
+          the turbine once it is turning above 3 RPM. A clogged lube filter at 4 bar differential needs its
+          bypass opened and maintenance called. Generator temperature must be
+          held between the low-short-circuit and high-trip limits using the
+          coolant loop and preheater.
+        </p>
+      </div>
+    </div>
+  );
+}
+export default function App() {
+  const sim = usePlantSimulator();
+  const [page, setPage] = useState<Page>("overview");
+  const props = { ...sim };
+  return (
+    <div className="shell">
+      <header>
+        <div className="brand">
+          <span>
+            <Waves />
+          </span>
+          <div>
+            <b>HES</b>
+            <small>HYDROELECTRIC SIMULATOR</small>
+          </div>
+        </div>
+        <div className="plant">
+          <i /> CENTRAL CONTROL ROOM <em>UNIT 1</em>
+        </div>
+        <div className="profile">
+          <Bell />
+          <b>OP</b>
+          <span>
+            {rank(sim.state.points)}
+            <small>SHIFT A</small>
+          </span>
+        </div>
+      </header>
+      <nav>
+        {pages.map((p) => {
+          const Icon = p.icon;
+          return (
+            <button
+              key={p.id}
+              className={page === p.id ? "active" : ""}
+              onClick={() => setPage(p.id)}
+            >
+              <Icon />
+              {p.label}
+            </button>
+          );
+        })}
+        <button className="nav-reset" onClick={sim.command.reset}>
+          <RotateCcw />
+          Reset
+        </button>
+      </nav>
+      <main className={page === "overview" ? "" : "panel-main"}>
+        {page === "overview" && <Overview sim={sim} />}{" "}
+        {page === "turbine" && <TurbinePanel {...props} />}{" "}
+        {page === "auxiliaries" && <AuxiliariesPanel {...props} />}{" "}
+        {page === "electrical" && <ElectricalPanel {...props} />}{" "}
+        {page === "units" && <UnitsPanel {...props} />}{" "}
+        {page === "spillway" && <SpillwayPanel {...props} />}{" "}
+        {page === "procedures" && <Procedures sim={sim} />}
+      </main>
+      <footer>
+        <span className="ok">● HES NETWORK ONLINE</span>
+        <span>
+          ACTIVE ALARMS {sim.alarms.filter((a) => a.color === "red").length}
+        </span>
+        <span>UNIT 1 ALPHA</span>
+      </footer>
+    </div>
+  );
 }
